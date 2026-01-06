@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gestion Ponctualité des Départs</title>
     <script src="https://cdn.jsdelivr.net/npm/vue@3.4.21/dist/vue.global.prod.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
         * {
             margin: 0;
@@ -433,6 +434,22 @@
     </style>
 </head>
 <body>
+    <!-- Configuration Supabase - À REMPLACER PAR TES PROPRES CLÉS -->
+    <script>
+        // ⚠️ CONFIGURATION SUPABASE - REMPLACE CES VALEURS PAR LES TIENNES
+        const SUPABASE_URL = 'https://zizkzdoyhrlpvusijbsw.supabase.co'; // Remplace par ton URL Supabase
+        const SUPABASE_ANON_KEY = 'sb_publishable_Hu3vuQFATmQBTbv6zwf13g_bepKRlGn'; // Remplace par ta clé anon/public
+        
+        // ℹ️ IMPORTANT POUR LE TEMPS RÉEL:
+        // Dans Supabase, va dans Database > Replication et active la réplication pour la table 'transport_lines'
+        // Ou exécute cette commande SQL dans l'éditeur SQL:
+        // ALTER PUBLICATION supabase_realtime ADD TABLE transport_lines;
+        
+        // Initialiser le client Supabase
+        const { createClient } = supabase;
+        const supabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    </script>
+
     <div id="app" class="app-container">
         <!-- Navigation -->
         <div class="nav-bar" :class="{ hidden: !showHeader }">
@@ -683,7 +700,9 @@
                         imprimeLe: null
                     },
                     editingId: null,
-                    nextId: 1
+                    nextId: 1,
+                    isLoading: false,
+                    supabaseReady: false
                 };
             },
             computed: {
@@ -750,7 +769,7 @@
                 }
             },
             methods: {
-                saveLine() {
+                async saveLine() {
                     if (!this.formData.reference || !this.formData.fournisseur || !this.formData.departTheorique) {
                         alert('Veuillez remplir tous les champs obligatoires');
                         return;
@@ -758,20 +777,11 @@
 
                     if (this.editingId) {
                         // Mise à jour
-                        const index = this.lines.findIndex(l => l.id === this.editingId);
-                        if (index !== -1) {
-                            this.lines[index] = {
-                                ...this.lines[index],
-                                ...this.formData
-                            };
-                        }
+                        await this.updateLineInSupabase(this.editingId, this.formData);
                         this.editingId = null;
                     } else {
                         // Ajout
-                        this.lines.push({
-                            id: this.nextId++,
-                            ...this.formData
-                        });
+                        await this.addLineToSupabase(this.formData);
                     }
 
                     this.resetForm();
@@ -781,21 +791,23 @@
                     this.editingId = line.id;
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                 },
-                deleteLine(id) {
+                async deleteLine(id) {
                     if (confirm('Êtes-vous sûr de vouloir supprimer cette ligne ?')) {
-                        this.lines = this.lines.filter(l => l.id !== id);
+                        await this.deleteLineFromSupabase(id);
                     }
                 },
-                printBordereau(line) {
-                    const index = this.lines.findIndex(l => l.id === line.id);
-                    if (index !== -1) {
-                        const now = new Date();
-                        const heureActuelle = now.toTimeString().split(' ')[0]; // Format HH:MM:SS
-                        
-                        this.lines[index].bordereauImprime = true;
-                        this.lines[index].imprimeLe = now.toISOString();
-                        this.lines[index].departReel = heureActuelle;
-                    }
+                async printBordereau(line) {
+                    const now = new Date();
+                    const heureActuelle = now.toTimeString().split(' ')[0]; // Format HH:MM:SS
+                    
+                    const updatedData = {
+                        ...line,
+                        bordereauImprime: true,
+                        imprimeLe: now.toISOString(),
+                        departReel: heureActuelle
+                    };
+                    
+                    await this.updateLineInSupabase(line.id, updatedData);
                 },
                 cancelEdit() {
                     this.editingId = null;
@@ -865,6 +877,202 @@
                     this.currentView = view;
                     this.updateUrl(view);
                 },
+                
+                // ==================== MÉTHODES SUPABASE ====================
+                
+                async loadLinesFromSupabase() {
+                    try {
+                        this.isLoading = true;
+                        const { data, error } = await supabaseClient
+                            .from('transport_lines')
+                            .select('*')
+                            .order('depart_theorique', { ascending: true });
+                        
+                        if (error) throw error;
+                        
+                        // Convertir les données Supabase vers le format local
+                        this.lines = (data || []).map(line => ({
+                            id: line.id,
+                            type: line.type,
+                            reference: line.reference,
+                            fournisseur: line.fournisseur,
+                            departTheorique: line.depart_theorique,
+                            departReel: line.depart_reel || '',
+                            bordereauImprime: line.bordereau_imprime,
+                            imprimeLe: line.imprime_le
+                        }));
+                        
+                        console.log('✅ Données chargées depuis Supabase:', this.lines.length, 'lignes');
+                    } catch (error) {
+                        console.error('❌ Erreur lors du chargement:', error.message);
+                        alert('Erreur de chargement. Vérifiez votre configuration Supabase.');
+                    } finally {
+                        this.isLoading = false;
+                    }
+                },
+                
+                async addLineToSupabase(lineData) {
+                    try {
+                        const { data, error } = await supabaseClient
+                            .from('transport_lines')
+                            .insert([{
+                                type: lineData.type,
+                                reference: lineData.reference,
+                                fournisseur: lineData.fournisseur,
+                                depart_theorique: lineData.departTheorique,
+                                depart_reel: lineData.departReel || null,
+                                bordereau_imprime: lineData.bordereauImprime,
+                                imprime_le: lineData.imprimeLe
+                            }])
+                            .select()
+                            .single();
+                        
+                        if (error) throw error;
+                        
+                        // Ajouter localement avec l'ID de Supabase
+                        this.lines.push({
+                            id: data.id,
+                            ...lineData
+                        });
+                        
+                        console.log('✅ Ligne ajoutée:', data.id);
+                    } catch (error) {
+                        console.error('❌ Erreur lors de l\'ajout:', error.message);
+                        alert('Erreur lors de l\'ajout de la ligne.');
+                    }
+                },
+                
+                async updateLineInSupabase(lineId, lineData) {
+                    try {
+                        const { error } = await supabaseClient
+                            .from('transport_lines')
+                            .update({
+                                type: lineData.type,
+                                reference: lineData.reference,
+                                fournisseur: lineData.fournisseur,
+                                depart_theorique: lineData.departTheorique,
+                                depart_reel: lineData.departReel || null,
+                                bordereau_imprime: lineData.bordereauImprime,
+                                imprime_le: lineData.imprimeLe,
+                                updated_at: new Date().toISOString()
+                            })
+                            .eq('id', lineId);
+                        
+                        if (error) throw error;
+                        
+                        // Mettre à jour localement
+                        const index = this.lines.findIndex(l => l.id === lineId);
+                        if (index !== -1) {
+                            this.lines[index] = {
+                                id: lineId,
+                                ...lineData
+                            };
+                        }
+                        
+                        console.log('✅ Ligne mise à jour:', lineId);
+                    } catch (error) {
+                        console.error('❌ Erreur lors de la mise à jour:', error.message);
+                        alert('Erreur lors de la mise à jour de la ligne.');
+                    }
+                },
+                
+                async deleteLineFromSupabase(lineId) {
+                    try {
+                        const { error } = await supabaseClient
+                            .from('transport_lines')
+                            .delete()
+                            .eq('id', lineId);
+                        
+                        if (error) throw error;
+                        
+                        // Supprimer localement
+                        this.lines = this.lines.filter(l => l.id !== lineId);
+                        
+                        console.log('✅ Ligne supprimée:', lineId);
+                    } catch (error) {
+                        console.error('❌ Erreur lors de la suppression:', error.message);
+                        alert('Erreur lors de la suppression de la ligne.');
+                    }
+                },
+                
+                setupRealtimeSubscription() {
+                    // S'abonner aux changements en temps réel
+                    supabaseClient
+                        .channel('transport_lines_changes')
+                        .on('postgres_changes', 
+                            { event: '*', schema: 'public', table: 'transport_lines' }, 
+                            (payload) => {
+                                console.log('🔄 Changement détecté:', payload.eventType, payload);
+                                
+                                if (payload.eventType === 'INSERT') {
+                                    // Ajouter la nouvelle ligne si elle n'existe pas déjà
+                                    const existingIndex = this.lines.findIndex(l => l.id === payload.new.id);
+                                    if (existingIndex === -1) {
+                                        this.lines.push({
+                                            id: payload.new.id,
+                                            type: payload.new.type,
+                                            reference: payload.new.reference,
+                                            fournisseur: payload.new.fournisseur,
+                                            departTheorique: payload.new.depart_theorique,
+                                            departReel: payload.new.depart_reel || '',
+                                            bordereauImprime: payload.new.bordereau_imprime,
+                                            imprimeLe: payload.new.imprime_le
+                                        });
+                                        console.log('✅ Ligne ajoutée en temps réel:', payload.new.id);
+                                    }
+                                } else if (payload.eventType === 'UPDATE') {
+                                    // Mettre à jour la ligne existante - FORCER la réactivité
+                                    const index = this.lines.findIndex(l => l.id === payload.new.id);
+                                    if (index !== -1) {
+                                        // Utiliser Vue.set ou splice pour forcer la réactivité
+                                        this.lines.splice(index, 1, {
+                                            id: payload.new.id,
+                                            type: payload.new.type,
+                                            reference: payload.new.reference,
+                                            fournisseur: payload.new.fournisseur,
+                                            departTheorique: payload.new.depart_theorique,
+                                            departReel: payload.new.depart_reel || '',
+                                            bordereauImprime: payload.new.bordereau_imprime,
+                                            imprimeLe: payload.new.imprime_le
+                                        });
+                                        console.log('✅ Ligne mise à jour en temps réel:', payload.new.id);
+                                    } else {
+                                        // Si la ligne n'existe pas localement, l'ajouter
+                                        this.lines.push({
+                                            id: payload.new.id,
+                                            type: payload.new.type,
+                                            reference: payload.new.reference,
+                                            fournisseur: payload.new.fournisseur,
+                                            departTheorique: payload.new.depart_theorique,
+                                            departReel: payload.new.depart_reel || '',
+                                            bordereauImprime: payload.new.bordereau_imprime,
+                                            imprimeLe: payload.new.imprime_le
+                                        });
+                                        console.log('✅ Ligne ajoutée (via UPDATE) en temps réel:', payload.new.id);
+                                    }
+                                } else if (payload.eventType === 'DELETE') {
+                                    // Supprimer la ligne
+                                    const index = this.lines.findIndex(l => l.id === payload.old.id);
+                                    if (index !== -1) {
+                                        this.lines.splice(index, 1);
+                                        console.log('✅ Ligne supprimée en temps réel:', payload.old.id);
+                                    }
+                                }
+                            }
+                        )
+                        .subscribe((status) => {
+                            console.log('📡 Statut de l\'abonnement temps réel:', status);
+                            if (status === 'SUBSCRIBED') {
+                                console.log('✅ Abonné aux changements temps réel Supabase');
+                                this.supabaseReady = true;
+                            } else if (status === 'CHANNEL_ERROR') {
+                                console.error('❌ Erreur de connexion temps réel');
+                            } else if (status === 'TIMED_OUT') {
+                                console.error('❌ Timeout de connexion temps réel');
+                            }
+                        });
+                },
+                
                 initDemoData() {
                     // Données de démonstration
                     this.lines = [
@@ -941,12 +1149,90 @@
                     ];
                 }
             },
-            mounted() {
+            async mounted() {
                 // Initialiser la vue depuis l'URL
                 this.currentView = this.getViewFromUrl();
                 
-                // Initialiser les données de démo
-                this.initDemoData();
+                // Charger les données depuis Supabase
+                await this.loadLinesFromSupabase();
+                
+                // Si aucune donnée, initialiser les données de démo
+                if (this.lines.length === 0) {
+                    console.log('📦 Initialisation des données de démo...');
+                    // On va créer les données de démo directement dans Supabase
+                    const demoLines = [
+                        {
+                            type: 'inter-plateforme',
+                            reference: 'FRIDF_FRTLS',
+                            fournisseur: 'CAT POLSKA_PL',
+                            departTheorique: '09:40:00',
+                            departReel: '',
+                            bordereauImprime: true,
+                            imprimeLe: new Date().toISOString()
+                        },
+                        {
+                            type: 'inter-plateforme',
+                            reference: 'FRIDF_FRTLS VL',
+                            fournisseur: 'AD COURSES_FR',
+                            departTheorique: '09:45:00',
+                            departReel: '',
+                            bordereauImprime: false,
+                            imprimeLe: null
+                        },
+                        {
+                            type: 'inter-plateforme',
+                            reference: 'FRIDF_FRLYO 2',
+                            fournisseur: 'CAT POLSKA_PL',
+                            departTheorique: '09:50:00',
+                            departReel: '',
+                            bordereauImprime: false,
+                            imprimeLe: null
+                        },
+                        {
+                            type: 'inter-plateforme',
+                            reference: 'FRIDF_FRDIJ',
+                            fournisseur: 'BARBE TPTS_FR',
+                            departTheorique: '09:55:00',
+                            departReel: '',
+                            bordereauImprime: false,
+                            imprimeLe: null
+                        },
+                        {
+                            type: 'distribution',
+                            reference: 'FRIDF_FRNAN SR',
+                            fournisseur: 'SCHENK SPED_& TPTS_DE',
+                            departTheorique: '10:00:00',
+                            departReel: '',
+                            bordereauImprime: false,
+                            imprimeLe: null
+                        },
+                        {
+                            type: 'distribution',
+                            reference: 'EXAGN_FRIDF_FRBDX',
+                            fournisseur: 'ECOTRANS_FR',
+                            departTheorique: '10:05:00',
+                            departReel: '',
+                            bordereauImprime: false,
+                            imprimeLe: null
+                        },
+                        {
+                            type: 'distribution',
+                            reference: 'FRIDF_CNHET_FRTOU',
+                            fournisseur: 'CHALLENGE TPTS_FR',
+                            departTheorique: '10:10:00',
+                            departReel: '',
+                            bordereauImprime: false,
+                            imprimeLe: null
+                        }
+                    ];
+                    
+                    for (const line of demoLines) {
+                        await this.addLineToSupabase(line);
+                    }
+                }
+                
+                // S'abonner aux changements en temps réel
+                this.setupRealtimeSubscription();
                 
                 // Mettre à jour l'heure
                 this.updateTime();
@@ -956,6 +1242,9 @@
                 window.addEventListener('popstate', () => {
                     this.currentView = this.getViewFromUrl();
                 });
+            },
+            beforeUnmount() {
+                // Nettoyer l'abonnement Supabase si nécessaire
             }
         }).mount('#app');
     </script>
