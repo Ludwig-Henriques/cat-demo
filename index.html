@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestion Ponctualité des Départs</title>
+    <script src="https://cdn.jsdelivr.net/npm/vue@3.4.21/dist/vue.global.prod.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f5f5f5;
+            color: #333;
+        }
+
+        .app-container {
+            min-height: 100vh;
+        }
+
+        /* Navigation */
+        .nav-bar {
+            background: #00518F;
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+            border-bottom: none;
+        }
+
+        .nav-bar.hidden {
+            display: none;
+        }
+
+        .nav-bar h1 {
+            font-size: 1.5rem;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .logo {
+            height: 40px;
+            width: auto;
+        }
+
+        .display-header .logo {
+            height: 50px;
+        }
+
+        .nav-buttons {
+            display: flex;
+            gap: 1rem;
+        }
+
+        .nav-btn {
+            padding: 0.6rem 1.2rem;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid #ffffff;
+            color: #ffffff;
+            cursor: pointer;
+            border-radius: 5px;
+            font-size: 0.9rem;
+            transition: all 0.3s;
+            font-weight: 500;
+        }
+
+        .nav-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: translateY(-2px);
+        }
+
+        .nav-btn.active {
+            background: #ffffff;
+            color: #00518F;
+        }
+
+        .nav-btn.display-btn {
+            background: rgba(255, 255, 255, 0.1);
+            border-color: #ffffff;
+            color: #ffffff;
+        }
+
+        .nav-btn.display-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .nav-btn.display-btn.active {
+            background: #ffffff;
+            color: #00518F;
+        }
+
+        /* Back Office */
+        .back-office {
+            padding: 2rem;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .form-section {
+            background: #ffffff;
+            padding: 2rem;
+            border-radius: 10px;
+            margin-bottom: 2rem;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        .form-section h2 {
+            color: #00518F;
+            margin-bottom: 1.5rem;
+            font-size: 1.3rem;
+        }
+
+        .type-selector {
+            display: flex;
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .type-btn {
+            flex: 1;
+            padding: 0.8rem;
+            background: #f5f5f5;
+            border: 2px solid #ddd;
+            color: #333;
+            cursor: pointer;
+            border-radius: 5px;
+            font-size: 1rem;
+            transition: all 0.3s;
+            font-weight: 500;
+        }
+
+        .type-btn.active {
+            background: #00518F;
+            color: #ffffff;
+            border-color: #00518F;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1rem;
+            margin-bottom: 1rem;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .form-group label {
+            margin-bottom: 0.5rem;
+            color: #666;
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+
+        .form-group input,
+        .form-group select {
+            padding: 0.8rem;
+            background: #ffffff;
+            border: 2px solid #ddd;
+            color: #333;
+            border-radius: 5px;
+            font-size: 0.95rem;
+        }
+
+        .form-group input:focus,
+        .form-group select:focus {
+            outline: none;
+            border-color: #00518F;
+            box-shadow: 0 0 0 3px rgba(0, 81, 143, 0.1);
+        }
+
+        .form-actions {
+            display: flex;
+            gap: 1rem;
+            margin-top: 1.5rem;
+        }
+
+        .btn {
+            padding: 0.8rem 2rem;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 1rem;
+            transition: all 0.3s;
+            font-weight: 500;
+        }
+
+        .btn-primary {
+            background: #00518F;
+            color: #fff;
+        }
+
+        .btn-primary:hover {
+            background: #003d6b;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 81, 143, 0.3);
+        }
+
+        .btn-secondary {
+            background: #ffffff;
+            color: #666;
+            border: 2px solid #ddd;
+        }
+
+        .btn-secondary:hover {
+            background: #f5f5f5;
+            border-color: #999;
+        }
+
+        /* Liste des lignes */
+        .lines-list {
+            background: #ffffff;
+            padding: 2rem;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        .lines-list h2 {
+            color: #00518F;
+            margin-bottom: 1.5rem;
+        }
+
+        .lines-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .lines-table thead {
+            background: #f5f5f5;
+        }
+
+        .lines-table th {
+            padding: 1rem;
+            text-align: left;
+            color: #666;
+            font-weight: 600;
+            border-bottom: 2px solid #ddd;
+        }
+
+        .lines-table td {
+            padding: 1rem;
+            border-bottom: 1px solid #eee;
+        }
+
+        .lines-table tbody tr:hover {
+            background: #f9f9f9;
+        }
+
+        .action-btn {
+            padding: 0.5rem 1rem;
+            margin-right: 0.5rem;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: all 0.3s;
+            font-weight: 500;
+        }
+
+        .btn-edit {
+            background: #FF9800;
+            color: #fff;
+        }
+
+        .btn-edit:hover {
+            background: #F57C00;
+        }
+
+        .btn-delete {
+            background: #f44336;
+            color: #fff;
+        }
+
+        .btn-delete:hover {
+            background: #d32f2f;
+        }
+
+        .btn-print {
+            background: #4CAF50;
+            color: #fff;
+        }
+
+        .btn-print:hover:not(:disabled) {
+            background: #388E3C;
+        }
+
+        .btn-print:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+
+        /* Affichage Public */
+        .public-display {
+            padding: 2rem;
+        }
+
+        .public-display.fullscreen {
+            padding: 0;
+            min-height: 100vh;
+        }
+
+        .display-header {
+            text-align: center;
+            margin-bottom: 2rem;
+            padding: 1.5rem;
+            background: #00518F;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+            border-left: none;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .public-display.fullscreen .display-header {
+            margin: 0;
+            border-radius: 0;
+            border-left: none;
+            border-bottom: none;
+        }
+
+        .display-header h1 {
+            font-size: 2rem;
+            color: #ffffff;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .display-time {
+            font-size: 1.5rem;
+            color: #ffffff;
+            font-weight: 600;
+            padding: 0.5rem 1.5rem;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 5px;
+            border: 2px solid #ffffff;
+        }
+
+        .display-section {
+            margin-bottom: 3rem;
+        }
+
+        .public-display.fullscreen .display-section {
+            margin: 0;
+            padding: 2rem;
+        }
+
+        .section-title {
+            font-size: 1.5rem;
+            color: #00518F;
+            margin-bottom: 1rem;
+            padding: 1rem;
+            background: #ffffff;
+            border-left: 5px solid #00518F;
+            border-radius: 5px;
+        }
+
+        .display-table {
+            width: 100%;
+            background: #ffffff;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        .display-table thead {
+            background: #00518F;
+        }
+
+        .display-table th {
+            padding: 1.2rem;
+            text-align: left;
+            font-size: 1rem;
+            color: #ffffff;
+            font-weight: 600;
+        }
+
+        .display-table td {
+            padding: 1rem;
+            font-size: 1.1rem;
+            color: #333;
+        }
+
+        .display-table tbody tr {
+            border-bottom: 1px solid #eee;
+            transition: all 0.3s;
+        }
+
+        .status-red {
+            background: #ffebee !important;
+        }
+
+        .status-orange {
+            background: #fff3e0 !important;
+        }
+
+        .status-green {
+            background: #e8f5e9 !important;
+        }
+
+        .status-white {
+            background: #ffffff !important;
+        }
+
+        .depart-time {
+            font-weight: bold;
+            font-size: 1.3rem;
+        }
+
+        .check-icon {
+            color: #4CAF50;
+            font-size: 1.5rem;
+            font-weight: bold;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 3rem;
+            color: #999;
+        }
+    </style>
+</head>
+<body>
+    <div id="app" class="app-container">
+        <!-- Navigation -->
+        <div class="nav-bar" :class="{ hidden: !showHeader }">
+            <h1>
+                <img src="https://www.groupecat.com/wp-content/uploads/2017/06/logo-bureautique-12-cm-blanc.png" alt="CAT Logo" class="logo">
+                Gestion Ponctualité des Départs
+            </h1>
+            <div class="nav-buttons">
+                <button 
+                    class="nav-btn" 
+                    :class="{ active: currentView === 'backoffice' }"
+                    @click="navigateTo('backoffice')">
+                    Back Office
+                </button>
+                <button 
+                    class="nav-btn display-btn" 
+                    :class="{ active: currentView === 'display-inter' }"
+                    @click="navigateTo('display-inter')">
+                    Inter-Plateforme
+                </button>
+                <button 
+                    class="nav-btn display-btn" 
+                    :class="{ active: currentView === 'display-distrib' }"
+                    @click="navigateTo('display-distrib')">
+                    Distribution
+                </button>
+            </div>
+        </div>
+
+        <!-- Back Office -->
+        <div v-if="currentView === 'backoffice'" class="back-office">
+            <!-- Formulaire -->
+            <div class="form-section">
+                <h2>{{ editingId ? 'Modifier' : 'Ajouter' }} une ligne</h2>
+                
+                <div class="type-selector">
+                    <button 
+                        class="type-btn" 
+                        :class="{ active: formData.type === 'inter-plateforme' }"
+                        @click="formData.type = 'inter-plateforme'">
+                        Inter-Plateforme
+                    </button>
+                    <button 
+                        class="type-btn" 
+                        :class="{ active: formData.type === 'distribution' }"
+                        @click="formData.type = 'distribution'">
+                        Tournée Distribution
+                    </button>
+                </div>
+
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>Référence Ligne *</label>
+                        <input 
+                            v-model="formData.reference" 
+                            type="text" 
+                            placeholder="Ex: FRIDF_FRTLS"
+                            required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Fournisseur *</label>
+                        <input 
+                            v-model="formData.fournisseur" 
+                            type="text" 
+                            placeholder="Ex: CAT POLSKA_PL"
+                            required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Départ Théorique *</label>
+                        <input 
+                            v-model="formData.departTheorique" 
+                            type="time" 
+                            required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Départ Réel</label>
+                        <input 
+                            v-model="formData.departReel" 
+                            type="time">
+                    </div>
+                </div>
+
+                <div class="form-actions">
+                    <button class="btn btn-primary" @click="saveLine">
+                        {{ editingId ? 'Mettre à jour' : 'Ajouter' }}
+                    </button>
+                    <button 
+                        v-if="editingId" 
+                        class="btn btn-secondary" 
+                        @click="cancelEdit">
+                        Annuler
+                    </button>
+                </div>
+            </div>
+
+            <!-- Liste -->
+            <div class="lines-list">
+                <h2>Lignes enregistrées ({{ lines.length }})</h2>
+                
+                <table class="lines-table" v-if="lines.length > 0">
+                    <thead>
+                        <tr>
+                            <th>Type</th>
+                            <th>Référence</th>
+                            <th>Fournisseur</th>
+                            <th>Départ Théorique</th>
+                            <th>Départ Réel</th>
+                            <th>Bordereau</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="line in sortedLines" :key="line.id">
+                            <td>{{ line.type === 'inter-plateforme' ? 'Inter-PF' : 'Distribution' }}</td>
+                            <td>{{ line.reference }}</td>
+                            <td>{{ line.fournisseur }}</td>
+                            <td>{{ line.departTheorique }}</td>
+                            <td>{{ line.departReel || '-' }}</td>
+                            <td>
+                                <span v-if="line.bordereauImprime" class="check-icon">✓</span>
+                                <span v-else>-</span>
+                            </td>
+                            <td>
+                                <button 
+                                    class="action-btn btn-print" 
+                                    @click="printBordereau(line)"
+                                    :disabled="line.bordereauImprime">
+                                    {{ line.bordereauImprime ? '✓ Imprimé' : 'Imprimer' }}
+                                </button>
+                                <button class="action-btn btn-edit" @click="editLine(line)">
+                                    Modifier
+                                </button>
+                                <button class="action-btn btn-delete" @click="deleteLine(line.id)">
+                                    Supprimer
+                                </button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+                
+                <div v-else class="empty-state">
+                    <p>Aucune ligne enregistrée</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Affichage Inter-Plateforme -->
+        <div v-if="currentView === 'display-inter'" class="public-display" :class="{ fullscreen: !showHeader }">
+            <div class="display-header">
+                <h1>
+                    <img src="https://www.groupecat.com/wp-content/uploads/2017/06/logo-bureautique-12-cm-blanc.png" alt="CAT Logo" class="logo">
+                    Ponctualité des départs des lignes inter-plateforme
+                </h1>
+                <div class="display-time">{{ currentTime }}</div>
+            </div>
+
+            <div class="display-section">
+                <table class="display-table" v-if="displayLines.interPlateforme.length > 0">
+                    <thead>
+                        <tr>
+                            <th>LIGNE DE TRANSPORT</th>
+                            <th>FOURNISSEUR</th>
+                            <th>DEPART THEORIQUE</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr 
+                            v-for="line in displayLines.interPlateforme" 
+                            :key="line.id"
+                            :class="getStatusClass(line)">
+                            <td>{{ line.reference }}</td>
+                            <td>{{ line.fournisseur }}</td>
+                            <td class="depart-time">{{ line.departTheorique }}</td>
+                            <td>
+                                <span v-if="line.bordereauImprime" class="check-icon">✓</span>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+                <div v-else class="empty-state">
+                    <p>Aucun départ inter-plateforme prévu</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Affichage Distribution -->
+        <div v-if="currentView === 'display-distrib'" class="public-display" :class="{ fullscreen: !showHeader }">
+            <div class="display-header">
+                <h1>
+                    <img src="https://www.groupecat.com/wp-content/uploads/2017/06/logo-bureautique-12-cm-blanc.png" alt="CAT Logo" class="logo">
+                    Ponctualité des départs de tournées de distribution
+                </h1>
+                <div class="display-time">{{ currentTime }}</div>
+            </div>
+
+            <div class="display-section">
+                <table class="display-table" v-if="displayLines.distribution.length > 0">
+                    <thead>
+                        <tr>
+                            <th>LIGNE DE TRANSPORT</th>
+                            <th>FOURNISSEUR</th>
+                            <th>DEPART THEORIQUE</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr 
+                            v-for="line in displayLines.distribution" 
+                            :key="line.id"
+                            :class="getStatusClass(line)">
+                            <td>{{ line.reference }}</td>
+                            <td>{{ line.fournisseur }}</td>
+                            <td class="depart-time">{{ line.departTheorique }}</td>
+                            <td>
+                                <span v-if="line.bordereauImprime" class="check-icon">✓</span>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+                <div v-else class="empty-state">
+                    <p>Aucune tournée de distribution prévue</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { createApp } = Vue;
+
+        createApp({
+            data() {
+                return {
+                    currentView: 'backoffice',
+                    currentTime: '',
+                    showHeader: true,
+                    lines: [],
+                    formData: {
+                        type: 'inter-plateforme',
+                        reference: '',
+                        fournisseur: '',
+                        departTheorique: '',
+                        departReel: '',
+                        bordereauImprime: false,
+                        imprimeLe: null
+                    },
+                    editingId: null,
+                    nextId: 1
+                };
+            },
+            computed: {
+                sortedLines() {
+                    return [...this.lines].sort((a, b) => {
+                        if (a.departTheorique < b.departTheorique) return -1;
+                        if (a.departTheorique > b.departTheorique) return 1;
+                        return 0;
+                    });
+                },
+                displayLines() {
+                    // Dépendre de currentTime pour forcer la mise à jour chaque seconde
+                    // eslint-disable-next-line no-unused-vars
+                    const _ = this.currentTime;
+                    
+                    const now = new Date();
+                    
+                    // Filtrer les lignes à afficher
+                    const visibleLines = this.lines.filter(line => {
+                        // Si le bordereau n'est pas imprimé, toujours afficher
+                        if (!line.bordereauImprime) return true;
+                        
+                        // Si le bordereau est imprimé et qu'il y a un départ réel
+                        if (line.departReel && line.departReel.trim() !== '') {
+                            // Créer un objet Date pour le départ réel aujourd'hui
+                            const [hours, minutes, seconds] = line.departReel.split(':');
+                            const departReelTime = new Date();
+                            departReelTime.setHours(parseInt(hours), parseInt(minutes), parseInt(seconds || 0), 0);
+                            
+                            // Ajouter 10 minutes au départ réel
+                            const departReelPlus10 = new Date(departReelTime.getTime() + 10 * 60 * 1000);
+                            
+                            // Si l'heure actuelle est supérieure à départ réel + 10 min, ne pas afficher
+                            const shouldDisplay = now < departReelPlus10;
+                            
+                            console.log(`Ligne ${line.reference}:`);
+                            console.log(`  Départ réel: ${line.departReel} (${departReelTime.toLocaleTimeString()})`);
+                            console.log(`  Départ réel + 10min: ${departReelPlus10.toLocaleTimeString()}`);
+                            console.log(`  Heure actuelle: ${now.toLocaleTimeString()}`);
+                            console.log(`  Afficher: ${shouldDisplay}`);
+                            
+                            return shouldDisplay;
+                        }
+                        
+                        // Si pas de départ réel mais bordereau imprimé, afficher pendant 10 min après impression
+                        const imprimeLe = new Date(line.imprimeLe);
+                        const imprimePlus10 = new Date(imprimeLe.getTime() + 10 * 60 * 1000);
+                        return now < imprimePlus10;
+                    });
+
+                    // Fonction de tri : partis en premier (par ordre chrono), puis non partis (par ordre chrono)
+                    const sortLines = (lines) => {
+                        const partis = lines.filter(l => l.bordereauImprime)
+                            .sort((a, b) => a.departTheorique.localeCompare(b.departTheorique));
+                        const nonPartis = lines.filter(l => !l.bordereauImprime)
+                            .sort((a, b) => a.departTheorique.localeCompare(b.departTheorique));
+                        return [...partis, ...nonPartis];
+                    };
+
+                    return {
+                        interPlateforme: sortLines(visibleLines.filter(l => l.type === 'inter-plateforme')),
+                        distribution: sortLines(visibleLines.filter(l => l.type === 'distribution'))
+                    };
+                }
+            },
+            methods: {
+                saveLine() {
+                    if (!this.formData.reference || !this.formData.fournisseur || !this.formData.departTheorique) {
+                        alert('Veuillez remplir tous les champs obligatoires');
+                        return;
+                    }
+
+                    if (this.editingId) {
+                        // Mise à jour
+                        const index = this.lines.findIndex(l => l.id === this.editingId);
+                        if (index !== -1) {
+                            this.lines[index] = {
+                                ...this.lines[index],
+                                ...this.formData
+                            };
+                        }
+                        this.editingId = null;
+                    } else {
+                        // Ajout
+                        this.lines.push({
+                            id: this.nextId++,
+                            ...this.formData
+                        });
+                    }
+
+                    this.resetForm();
+                },
+                editLine(line) {
+                    this.formData = { ...line };
+                    this.editingId = line.id;
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                },
+                deleteLine(id) {
+                    if (confirm('Êtes-vous sûr de vouloir supprimer cette ligne ?')) {
+                        this.lines = this.lines.filter(l => l.id !== id);
+                    }
+                },
+                printBordereau(line) {
+                    const index = this.lines.findIndex(l => l.id === line.id);
+                    if (index !== -1) {
+                        const now = new Date();
+                        const heureActuelle = now.toTimeString().split(' ')[0]; // Format HH:MM:SS
+                        
+                        this.lines[index].bordereauImprime = true;
+                        this.lines[index].imprimeLe = now.toISOString();
+                        this.lines[index].departReel = heureActuelle;
+                    }
+                },
+                cancelEdit() {
+                    this.editingId = null;
+                    this.resetForm();
+                },
+                resetForm() {
+                    this.formData = {
+                        type: 'inter-plateforme',
+                        reference: '',
+                        fournisseur: '',
+                        departTheorique: '',
+                        departReel: '',
+                        bordereauImprime: false,
+                        imprimeLe: null
+                    };
+                },
+                getStatusClass(line) {
+                    if (line.bordereauImprime) {
+                        return 'status-white'; // Blanc pour les transports partis
+                    }
+
+                    const now = new Date();
+                    const [hours, minutes] = line.departTheorique.split(':');
+                    const departTime = new Date();
+                    departTime.setHours(parseInt(hours), parseInt(minutes), 0, 0);
+
+                    const diffMinutes = (departTime - now) / (1000 * 60);
+
+                    if (diffMinutes < 0) {
+                        return 'status-red'; // Dépassé
+                    } else if (diffMinutes < 15) {
+                        return 'status-orange'; // Moins de 15 min
+                    } else {
+                        return 'status-green'; // Plus de 15 min
+                    }
+                },
+                updateTime() {
+                    const now = new Date();
+                    this.currentTime = now.toLocaleTimeString('fr-FR');
+                },
+                getViewFromUrl() {
+                    const params = new URLSearchParams(window.location.search);
+                    const view = params.get('view');
+                    const header = params.get('header');
+                    
+                    // Gérer le paramètre header
+                    this.showHeader = header !== 'false';
+                    
+                    if (view === 'inter-plateforme' || view === 'display-inter') {
+                        return 'display-inter';
+                    } else if (view === 'distribution' || view === 'display-distrib') {
+                        return 'display-distrib';
+                    } else if (view === 'backoffice') {
+                        return 'backoffice';
+                    }
+                    return 'backoffice';
+                },
+                updateUrl(view) {
+                    const viewParam = view === 'display-inter' ? 'inter-plateforme' : 
+                                     view === 'display-distrib' ? 'distribution' : 
+                                     'backoffice';
+                    const url = new URL(window.location);
+                    url.searchParams.set('view', viewParam);
+                    window.history.pushState({}, '', url);
+                },
+                navigateTo(view) {
+                    this.currentView = view;
+                    this.updateUrl(view);
+                },
+                initDemoData() {
+                    // Données de démonstration
+                    this.lines = [
+                        {
+                            id: this.nextId++,
+                            type: 'inter-plateforme',
+                            reference: 'FRIDF_FRTLS',
+                            fournisseur: 'CAT POLSKA_PL',
+                            departTheorique: '09:40:00',
+                            departReel: '',
+                            bordereauImprime: true,
+                            imprimeLe: new Date().toISOString()
+                        },
+                        {
+                            id: this.nextId++,
+                            type: 'inter-plateforme',
+                            reference: 'FRIDF_FRTLS VL',
+                            fournisseur: 'AD COURSES_FR',
+                            departTheorique: '09:45:00',
+                            departReel: '',
+                            bordereauImprime: false,
+                            imprimeLe: null
+                        },
+                        {
+                            id: this.nextId++,
+                            type: 'inter-plateforme',
+                            reference: 'FRIDF_FRLYO 2',
+                            fournisseur: 'CAT POLSKA_PL',
+                            departTheorique: '09:50:00',
+                            departReel: '',
+                            bordereauImprime: false,
+                            imprimeLe: null
+                        },
+                        {
+                            id: this.nextId++,
+                            type: 'inter-plateforme',
+                            reference: 'FRIDF_FRDIJ',
+                            fournisseur: 'BARBE TPTS_FR',
+                            departTheorique: '09:55:00',
+                            departReel: '',
+                            bordereauImprime: false,
+                            imprimeLe: null
+                        },
+                        {
+                            id: this.nextId++,
+                            type: 'distribution',
+                            reference: 'FRIDF_FRNAN SR',
+                            fournisseur: 'SCHENK SPED_& TPTS_DE',
+                            departTheorique: '10:00:00',
+                            departReel: '',
+                            bordereauImprime: false,
+                            imprimeLe: null
+                        },
+                        {
+                            id: this.nextId++,
+                            type: 'distribution',
+                            reference: 'EXAGN_FRIDF_FRBDX',
+                            fournisseur: 'ECOTRANS_FR',
+                            departTheorique: '10:05:00',
+                            departReel: '',
+                            bordereauImprime: false,
+                            imprimeLe: null
+                        },
+                        {
+                            id: this.nextId++,
+                            type: 'distribution',
+                            reference: 'FRIDF_CNHET_FRTOU',
+                            fournisseur: 'CHALLENGE TPTS_FR',
+                            departTheorique: '10:10:00',
+                            departReel: '',
+                            bordereauImprime: false,
+                            imprimeLe: null
+                        }
+                    ];
+                }
+            },
+            mounted() {
+                // Initialiser la vue depuis l'URL
+                this.currentView = this.getViewFromUrl();
+                
+                // Initialiser les données de démo
+                this.initDemoData();
+                
+                // Mettre à jour l'heure
+                this.updateTime();
+                setInterval(this.updateTime, 1000);
+                
+                // Gérer le bouton retour du navigateur
+                window.addEventListener('popstate', () => {
+                    this.currentView = this.getViewFromUrl();
+                });
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
